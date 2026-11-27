@@ -923,6 +923,29 @@ Random.seed!(42)
             @test issetequal(alarge2[ind], inboth2)
             @test CP.findall_in(alarge2, Set(setlarge)) == ind
 
+            # few values compared with the array are searched one after another
+            agallop = sort!(sample(1:100_000, 20_000; replace=false))
+            for setgallop in (
+                sort!(sample(1:100_000, 100; replace=false)),
+                [0; agallop[[1, 2, 5_000, 20_000]]; 100_001],
+                [100_001, 100_002],
+            )
+                ind = CP.findall_in_sorted(agallop, setgallop)
+                @test ind == CP.findall_in(agallop, Set(setgallop))
+                @test issetequal(agallop[ind], intersect(agallop, setgallop))
+            end
+            # IDs with high bits set as flags, and IDs near the largest UInt64
+            aflags = [1:20_000; 2^60 .+ (1:2_000); 2^61 .+ (1:2_000)]
+            aunsigned = typemax(UInt64) .- UInt64.(20_000:-1:0)
+            for (agal, setgal) in (
+                (aflags, [5, 19_999, 2^60 + 1, 2^60 + 1_000, 2^61 + 2_000, 2^62]),
+                (aunsigned, aunsigned[[1, 7, 15_000, 20_001]]),
+            )
+                ind = CP.findall_in_sorted(agal, setgal)
+                @test ind == CP.findall_in(agal, Set(setgal))
+                @test agal[ind] == setgal ∩ agal
+            end
+
             # test empty arrays
             @test CP.findall_in_sorted([], []) |> isempty
             @test CP.findall_in_sorted(a, []) |> isempty
