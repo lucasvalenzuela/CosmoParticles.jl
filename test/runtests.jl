@@ -2090,6 +2090,12 @@ Random.seed!(42)
             @test scyl == CosmoStandingCylinder([1, 2, 3] .// 10, 2 // 10, 1 // 10)
             @test scyl ≈ CosmoCylinder([1, 2, 2] .// 10, [1, 2, 4] .// 10, 1 // 10)
             @test CosmoCylinder([1, 2, 2] .// 10, [1, 2, 4] .// 10, 1 // 10) ≈ scyl
+
+            # unitful positions give the same mask as plain numbers in the same units
+            cyl = CosmoCylinder([1, 2, 3] .// 10, [2, 3, 4] .// 10, 1 // 10)
+            cylu = CosmoCylinder(([1, 2, 3] .// 10)u"kpc", ([2, 3, 4] .// 10)u"kpc", (1 // 10)u"kpc")
+            @test CP.mask_in(pos3 * u"kpc", cylu) == CP.mask_in(pos3, cyl)
+            @test any(CP.mask_in(pos3, cyl))
         end
 
 

@@ -1098,9 +1098,11 @@ function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, c::CosmoCylind
     Δ = p2 .- p1
     norm2Δ = Δ[1]^2 + Δ[2]^2 + Δ[3]^2
     r² = _in_postype(pos, c.radius)^2
+    # the products of positions have units of area for unitful positions, like norm2Δ
+    zero² = zero(norm2Δ)
     @inbounds @. mask =
-        ((pos1 - p1[1]) * Δ[1] + (pos2 - p1[2]) * Δ[2] + (pos3 - p1[3]) * Δ[3] ≥ 0) &
-        ((pos1 - p2[1]) * Δ[1] + (pos2 - p2[2]) * Δ[2] + (pos3 - p2[3]) * Δ[3] ≤ 0) & (
+        ((pos1 - p1[1]) * Δ[1] + (pos2 - p1[2]) * Δ[2] + (pos3 - p1[3]) * Δ[3] ≥ zero²) &
+        ((pos1 - p2[1]) * Δ[1] + (pos2 - p2[2]) * Δ[2] + (pos3 - p2[3]) * Δ[3] ≤ zero²) & (
             (
                 ((pos2 - p1[2]) * Δ[3] - (pos3 - p1[3]) * Δ[2])^2 +
                 ((pos3 - p1[3]) * Δ[1] - (pos1 - p1[1]) * Δ[3])^2 +
