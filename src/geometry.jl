@@ -86,6 +86,23 @@ julia> CosmoParticles.mask_in!(BitVector(undef, 3), pos, s)
 """
 function mask_in! end
 
+# Returns `x` in the number type of the positions `pos`, so that the positions are compared with the values of a
+# geometry in their own precision, as `translate_periodic` does with the center and the period. Values for positions
+# that are not floating-point numbers, such as integers, are returned as they are.
+function _in_postype(pos::AbstractMatrix{<:Number}, x)
+    P = nonmissingtype(eltype(pos))
+    return _is_float_type(P) ? _convert_elements(P, x) : x
+end
+
+# Returns the dimensionless ratio `q` in the real number type of the positions `pos`, see `_in_postype`.
+function _ratio_in_postype(pos::AbstractMatrix{<:Number}, q::Real)
+    P = nonmissingtype(eltype(pos))
+    return _is_float_type(P) ? convert(typeof(oneunit(P) / oneunit(P)), q) : q
+end
+
+# whether `P` is a concrete floating-point type, also with units
+_is_float_type(P::Type) = isconcretetype(P) && P <: Number && typeof(float(oneunit(P))) === P
+
 @doc raw"""
     CosmoParticles.mask_in(pos::AbstractMatrix{<:Number}, geo::AbstractCosmoGeometry)
 
@@ -107,23 +124,6 @@ julia> CosmoParticles.mask_in(pos, s)
  0
 ```
 """
-# Returns `x` in the number type of the positions `pos`, so that the positions are compared with the values of a
-# geometry in their own precision, as `translate_periodic` does with the center and the period. Values for positions
-# that are not floating-point numbers, such as integers, are returned as they are.
-function _in_postype(pos::AbstractMatrix{<:Number}, x)
-    P = nonmissingtype(eltype(pos))
-    return _is_float_type(P) ? _convert_elements(P, x) : x
-end
-
-# Returns the dimensionless ratio `q` in the real number type of the positions `pos`, see `_in_postype`.
-function _ratio_in_postype(pos::AbstractMatrix{<:Number}, q::Real)
-    P = nonmissingtype(eltype(pos))
-    return _is_float_type(P) ? convert(typeof(oneunit(P) / oneunit(P)), q) : q
-end
-
-# whether `P` is a concrete floating-point type, also with units
-_is_float_type(P::Type) = isconcretetype(P) && P <: Number && typeof(float(oneunit(P))) === P
-
 function mask_in(pos::AbstractMatrix{<:Number}, geo::AbstractCosmoGeometry)
     mask = BitVector(undef, size(pos, 2))
     return mask_in!(mask, pos, geo)
