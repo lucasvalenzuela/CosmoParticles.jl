@@ -2570,6 +2570,47 @@ Random.seed!(42)
             @test_throws "the region must be :inner or :outer, got :middle" axis_lengths(h, :middle)
         end
 
+        @testset "Precision of the positions" begin
+            # the values of the geometries are converted to the number type of the positions
+            Random.seed!(1)
+            geometries = [
+                (
+                    CosmoCuboid([0.1, 0.2, 0.3], [0.7, 0.9, 1.1]),
+                    CosmoCuboid(Float32[0.1, 0.2, 0.3], Float32[0.7, 0.9, 1.1]),
+                ),
+                (
+                    CosmoRectangle([0.1, 0.2], [0.7, 0.9]),
+                    CosmoRectangle(Float32[0.1, 0.2], Float32[0.7, 0.9]),
+                ),
+                (CosmoSphere([0.1, 0.2, 0.3], 0.5), CosmoSphere(Float32[0.1, 0.2, 0.3], 0.5f0)),
+                (CosmoCircle([0.1, 0.2], 0.5), CosmoCircle(Float32[0.1, 0.2], 0.5f0)),
+                (
+                    CosmoHypersphere([0.1, 0.2, 0.3, 0.4], 0.5),
+                    CosmoHypersphere(Float32[0.1, 0.2, 0.3, 0.4], 0.5f0),
+                ),
+                (
+                    CosmoCylinder([0.1, 0.2, 0.3], [0.7, 0.6, 0.5], 0.3),
+                    CosmoCylinder(Float32[0.1, 0.2, 0.3], Float32[0.7, 0.6, 0.5], 0.3f0),
+                ),
+                (
+                    CosmoStandingCylinder([0.1, 0.2, 0.3], 0.4, 0.3),
+                    CosmoStandingCylinder(Float32[0.1, 0.2, 0.3], 0.4f0, 0.3f0),
+                ),
+                (CosmoEllipse(0.7; q=0.3), CosmoEllipse(0.7f0; q=0.3f0)),
+                (CosmoEllipsoid(0.7; q=0.7, s=0.3), CosmoEllipsoid(0.7f0; q=0.7f0, s=0.3f0)),
+                (CosmoHomoeoid2D(0.3, 0.7; q=0.3), CosmoHomoeoid2D(0.3f0, 0.7f0; q=0.3f0)),
+                (CosmoHomoeoid(0.3, 0.7; q=0.7, s=0.3), CosmoHomoeoid(0.3f0, 0.7f0; q=0.7f0, s=0.3f0)),
+            ]
+            for (g64, g32) in geometries
+                dims = length(CosmoParticles.geometry_enclosing_center(g64))
+                pos = rand(Float32, dims, 10_000) .* 2 .- 0.5f0
+                @test CosmoParticles.mask_in(pos, g64) == CosmoParticles.mask_in(pos, g32)
+            end
+
+            # integer positions are compared with the values as they are
+            @test CosmoParticles.mask_in([1 2; 0 0; 0 0], CosmoSphere([0.5, 0.0, 0.0], 0.5)) == [true, false]
+        end
+
         @testset "Offset arrays" begin
             geos = [
                 CosmoCuboid([0.5, 0.5, 0.5], 1, 1, 1),
