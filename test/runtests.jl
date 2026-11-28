@@ -923,6 +923,29 @@ Random.seed!(42)
             @test issetequal(alarge2[ind], inboth2)
             @test CP.findall_in(alarge2, Set(setlarge)) == ind
 
+            # few values compared with the array are searched one after another
+            agallop = sort!(sample(1:100_000, 20_000; replace=false))
+            for setgallop in (
+                sort!(sample(1:100_000, 100; replace=false)),
+                [0; agallop[[1, 2, 5_000, 20_000]]; 100_001],
+                [100_001, 100_002],
+            )
+                ind = CP.findall_in_sorted(agallop, setgallop)
+                @test ind == CP.findall_in(agallop, Set(setgallop))
+                @test issetequal(agallop[ind], intersect(agallop, setgallop))
+            end
+            # IDs with high bits set as flags, and IDs near the largest UInt64
+            aflags = [1:20_000; 2^60 .+ (1:2_000); 2^61 .+ (1:2_000)]
+            aunsigned = typemax(UInt64) .- UInt64.(20_000:-1:0)
+            for (agal, setgal) in (
+                (aflags, [5, 19_999, 2^60 + 1, 2^60 + 1_000, 2^61 + 2_000, 2^62]),
+                (aunsigned, aunsigned[[1, 7, 15_000, 20_001]]),
+            )
+                ind = CP.findall_in_sorted(agal, setgal)
+                @test ind == CP.findall_in(agal, Set(setgal))
+                @test agal[ind] == setgal ∩ agal
+            end
+
             # test empty arrays
             @test CP.findall_in_sorted([], []) |> isempty
             @test CP.findall_in_sorted(a, []) |> isempty
@@ -2067,6 +2090,12 @@ Random.seed!(42)
             @test scyl == CosmoStandingCylinder([1, 2, 3] .// 10, 2 // 10, 1 // 10)
             @test scyl ≈ CosmoCylinder([1, 2, 2] .// 10, [1, 2, 4] .// 10, 1 // 10)
             @test CosmoCylinder([1, 2, 2] .// 10, [1, 2, 4] .// 10, 1 // 10) ≈ scyl
+
+            # unitful positions give the same mask as plain numbers in the same units
+            cyl = CosmoCylinder([1, 2, 3] .// 10, [2, 3, 4] .// 10, 1 // 10)
+            cylu = CosmoCylinder(([1, 2, 3] .// 10)u"kpc", ([2, 3, 4] .// 10)u"kpc", (1 // 10)u"kpc")
+            @test CP.mask_in(pos3 * u"kpc", cylu) == CP.mask_in(pos3, cyl)
+            @test any(CP.mask_in(pos3, cyl))
         end
 
 
@@ -2545,6 +2574,47 @@ Random.seed!(42)
             @test axis_lengths(h, :inner) == (2.0, 1.0, 0.5)
             @test_throws "the region must be :inner or :outer, got :middle" axis_lengths(h2, :middle)
             @test_throws "the region must be :inner or :outer, got :middle" axis_lengths(h, :middle)
+        end
+
+        @testset "Precision of the positions" begin
+            # the values of the geometries are converted to the number type of the positions
+            Random.seed!(1)
+            geometries = [
+                (
+                    CosmoCuboid([0.1, 0.2, 0.3], [0.7, 0.9, 1.1]),
+                    CosmoCuboid(Float32[0.1, 0.2, 0.3], Float32[0.7, 0.9, 1.1]),
+                ),
+                (
+                    CosmoRectangle([0.1, 0.2], [0.7, 0.9]),
+                    CosmoRectangle(Float32[0.1, 0.2], Float32[0.7, 0.9]),
+                ),
+                (CosmoSphere([0.1, 0.2, 0.3], 0.5), CosmoSphere(Float32[0.1, 0.2, 0.3], 0.5f0)),
+                (CosmoCircle([0.1, 0.2], 0.5), CosmoCircle(Float32[0.1, 0.2], 0.5f0)),
+                (
+                    CosmoHypersphere([0.1, 0.2, 0.3, 0.4], 0.5),
+                    CosmoHypersphere(Float32[0.1, 0.2, 0.3, 0.4], 0.5f0),
+                ),
+                (
+                    CosmoCylinder([0.1, 0.2, 0.3], [0.7, 0.6, 0.5], 0.3),
+                    CosmoCylinder(Float32[0.1, 0.2, 0.3], Float32[0.7, 0.6, 0.5], 0.3f0),
+                ),
+                (
+                    CosmoStandingCylinder([0.1, 0.2, 0.3], 0.4, 0.3),
+                    CosmoStandingCylinder(Float32[0.1, 0.2, 0.3], 0.4f0, 0.3f0),
+                ),
+                (CosmoEllipse(0.7; q=0.3), CosmoEllipse(0.7f0; q=0.3f0)),
+                (CosmoEllipsoid(0.7; q=0.7, s=0.3), CosmoEllipsoid(0.7f0; q=0.7f0, s=0.3f0)),
+                (CosmoHomoeoid2D(0.3, 0.7; q=0.3), CosmoHomoeoid2D(0.3f0, 0.7f0; q=0.3f0)),
+                (CosmoHomoeoid(0.3, 0.7; q=0.7, s=0.3), CosmoHomoeoid(0.3f0, 0.7f0; q=0.7f0, s=0.3f0)),
+            ]
+            for (g64, g32) in geometries
+                dims = length(CosmoParticles.geometry_enclosing_center(g64))
+                pos = rand(Float32, dims, 10_000) .* 2 .- 0.5f0
+                @test CosmoParticles.mask_in(pos, g64) == CosmoParticles.mask_in(pos, g32)
+            end
+
+            # integer positions are compared with the values as they are
+            @test CosmoParticles.mask_in([1 2; 0 0; 0 0], CosmoSphere([0.5, 0.0, 0.0], 0.5)) == [true, false]
         end
 
         @testset "Offset arrays" begin

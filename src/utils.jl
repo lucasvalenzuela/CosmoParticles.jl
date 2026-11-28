@@ -403,6 +403,9 @@ function findall_in_sorted(a::AbstractVector, set::AbstractVector)
 
     ind_all = Vector{Int64}(undef, min(na, nset))
 
+    # for few values in `set` compared with `a`, each value is searched in `a` instead of stepping through all of `a`
+    na > 64 * nset && return resize!(ind_all, _gallop_loop!(ind_all, a, set))
+
     # NOTE: this is an alternative algorithm, which performs slightly worse than the below
     # iind = 0
     # iset = 1
@@ -439,6 +442,32 @@ function findall_in_sorted(a::AbstractVector, set::AbstractVector)
     ind_all, iind = _run_loop!(ind_all, a, ia, set, iset, iind, na, nset)
 
     return resize!(ind_all, iind)
+end
+
+# Searches the values of `set` one after another in `a`, each starting at the index after the previous one, with steps
+# doubling in size and then a binary search. Returns the number of indices written to `ind_all`.
+function _gallop_loop!(ind_all, a, set)
+    na = length(a)
+    iind = 0
+    ia = 1
+    for x in set
+        ia > na && break
+        lo, hi, step = ia, ia, 1
+        while hi ≤ na && a[hi] < x
+            lo = hi + 1
+            hi = lo + step
+            step *= 2
+        end
+        i = searchsortedfirst(view(a, lo:min(hi, na)), x) + lo - 1
+        if i ≤ na && a[i] == x
+            iind += 1
+            ind_all[iind] = i
+            ia = i + 1
+        else
+            ia = i
+        end
+    end
+    return iind
 end
 
 function _run_loop!(ind_all, a, ia, set, iset, iind, na, nset)

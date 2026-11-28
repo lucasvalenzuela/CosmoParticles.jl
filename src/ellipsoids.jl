@@ -235,11 +235,12 @@ geometry_enclosing_center(::CosmoEllipse{T}) where {T} = zero(SVector{2,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoEllipse{T}) where {T}
     _check_mask_dims(mask, pos, 2)
     Base.require_one_based_indexing(pos)
-    r² = e.a^2
-    if e.q == 1
+    r² = _in_postype(pos, e.a)^2
+    q = _ratio_in_postype(pos, e.q)
+    if q == 1
         return @inbounds @views @. mask = pos[1, :]^2 + pos[2, :]^2 ≤ r²
     else
-        invq² = 1 / e.q^2
+        invq² = 1 / q^2
         return @inbounds @views @. mask = pos[1, :]^2 + pos[2, :]^2 * invq² ≤ r²
     end
 end
@@ -365,12 +366,13 @@ geometry_enclosing_center(::CosmoEllipsoid{T}) where {T} = zero(SVector{3,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoEllipsoid{T}) where {T}
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
-    r² = e.a^2
-    if e.q == 1 && e.s == 1
+    r² = _in_postype(pos, e.a)^2
+    q, s = _ratio_in_postype(pos, e.q), _ratio_in_postype(pos, e.s)
+    if q == 1 && s == 1
         return @inbounds @views @. mask = pos[1, :]^2 + pos[2, :]^2 + pos[3, :]^2 ≤ r²
     else
-        invq² = 1 / e.q^2
-        invs² = 1 / e.s^2
+        invq² = 1 / q^2
+        invs² = 1 / s^2
         return @inbounds @views @. mask = pos[1, :]^2 + pos[2, :]^2 * invq² + pos[3, :]^2 * invs² ≤ r²
     end
 end
@@ -486,12 +488,13 @@ geometry_enclosing_center(::CosmoHomoeoid2D{T}) where {T} = zero(SVector{2,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoHomoeoid2D{T}) where {T}
     _check_mask_dims(mask, pos, 2)
     Base.require_one_based_indexing(pos)
-    r1² = e.a1^2
-    r2² = e.a2^2
-    if e.q == 1
+    r1² = _in_postype(pos, e.a1)^2
+    r2² = _in_postype(pos, e.a2)^2
+    q = _ratio_in_postype(pos, e.q)
+    if q == 1
         return @inbounds @views @. mask = r1² ≤ pos[1, :]^2 + pos[2, :]^2 ≤ r2²
     else
-        invq² = 1 / e.q^2
+        invq² = 1 / q^2
         return @inbounds @views @. mask = r1² ≤ pos[1, :]^2 + pos[2, :]^2 * invq² ≤ r2²
     end
 end
@@ -621,13 +624,14 @@ geometry_enclosing_center(::CosmoHomoeoid{T}) where {T} = zero(SVector{3,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoHomoeoid{T}) where {T}
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
-    r1² = e.a1^2
-    r2² = e.a2^2
-    if e.q == 1 && e.s == 1
+    r1² = _in_postype(pos, e.a1)^2
+    r2² = _in_postype(pos, e.a2)^2
+    q, s = _ratio_in_postype(pos, e.q), _ratio_in_postype(pos, e.s)
+    if q == 1 && s == 1
         return @inbounds @views @. mask = r1² ≤ pos[1, :]^2 + pos[2, :]^2 + pos[3, :]^2 ≤ r2²
     else
-        invq² = 1 / e.q^2
-        invs² = 1 / e.s^2
+        invq² = 1 / q^2
+        invs² = 1 / s^2
         return @inbounds @views @. mask = r1² ≤ pos[1, :]^2 + pos[2, :]^2 * invq² + pos[3, :]^2 * invs² ≤ r2²
     end
 end

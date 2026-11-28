@@ -86,6 +86,23 @@ julia> CosmoParticles.mask_in!(BitVector(undef, 3), pos, s)
 """
 function mask_in! end
 
+# Returns `x` in the number type of the positions `pos`, so that the positions are compared with the values of a
+# geometry in their own precision, as `translate_periodic` does with the center and the period. Values for positions
+# that are not floating-point numbers, such as integers, are returned as they are.
+function _in_postype(pos::AbstractMatrix{<:Number}, x)
+    P = nonmissingtype(eltype(pos))
+    return _is_float_type(P) ? _convert_elements(P, x) : x
+end
+
+# Returns the dimensionless ratio `q` in the real number type of the positions `pos`, see `_in_postype`.
+function _ratio_in_postype(pos::AbstractMatrix{<:Number}, q::Real)
+    P = nonmissingtype(eltype(pos))
+    return _is_float_type(P) ? convert(typeof(oneunit(P) / oneunit(P)), q) : q
+end
+
+# whether `P` is a concrete floating-point type, also with units
+_is_float_type(P::Type) = isconcretetype(P) && P <: Number && typeof(float(oneunit(P))) === P
+
 @doc raw"""
     CosmoParticles.mask_in(pos::AbstractMatrix{<:Number}, geo::AbstractCosmoGeometry)
 
@@ -796,25 +813,25 @@ end
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, r::CosmoCuboid{T}) where {T}
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
-    @inbounds @views @. mask = (
-        (r.lowerleft[1] ≤ pos[1, :] ≤ r.upperright[1]) & (r.lowerleft[2] ≤ pos[2, :] ≤ r.upperright[2]) &
-        (r.lowerleft[3] ≤ pos[3, :] ≤ r.upperright[3])
-    )
+    ll, ur = _in_postype(pos, r.lowerleft), _in_postype(pos, r.upperright)
+    @inbounds @views @. mask =
+        ((ll[1] ≤ pos[1, :] ≤ ur[1]) & (ll[2] ≤ pos[2, :] ≤ ur[2]) & (ll[3] ≤ pos[3, :] ≤ ur[3]))
 end
 
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, r::CosmoRectangle{T}) where {T}
     _check_mask_dims(mask, pos, 2)
     Base.require_one_based_indexing(pos)
-    @inbounds @views @. mask =
-        ((r.lowerleft[1] ≤ pos[1, :] ≤ r.upperright[1]) & (r.lowerleft[2] ≤ pos[2, :] ≤ r.upperright[2]))
+    ll, ur = _in_postype(pos, r.lowerleft), _in_postype(pos, r.upperright)
+    @inbounds @views @. mask = ((ll[1] ≤ pos[1, :] ≤ ur[1]) & (ll[2] ≤ pos[2, :] ≤ ur[2]))
 end
 
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, r::CosmoHyperrectangle{T,N}) where {T,N}
     _check_mask_dims(mask, pos, N)
     Base.require_one_based_indexing(pos)
-    @inbounds @views @. mask = r.lowerleft[1] ≤ pos[1, :] ≤ r.upperright[1]
+    ll, ur = _in_postype(pos, r.lowerleft), _in_postype(pos, r.upperright)
+    @inbounds @views @. mask = ll[1] ≤ pos[1, :] ≤ ur[1]
     for i in 2:N
-        mask .&= @inbounds @views @. r.lowerleft[i] ≤ pos[i, :] ≤ r.upperright[i]
+        mask .&= @inbounds @views @. ll[i] ≤ pos[i, :] ≤ ur[i]
     end
     return mask
 end
@@ -949,31 +966,33 @@ geometry_enclosing_center(s::CosmoHypersphere) = s.center
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, s::CosmoSphere)
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
-    r² = s.radius^2
-    if all(==(0), s.center)
+    r² = _in_postype(pos, s.radius)^2
+    center = _in_postype(pos, s.center)
+    if all(==(0), center)
         @inbounds @views @. mask = pos[1, :]^2 + pos[2, :]^2 + pos[3, :]^2 ≤ r²
     else
         @inbounds @views @. mask =
-            (pos[1, :] - s.center[1])^2 + (pos[2, :] - s.center[2])^2 + (pos[3, :] - s.center[3])^2 ≤ r²
+            (pos[1, :] - center[1])^2 + (pos[2, :] - center[2])^2 + (pos[3, :] - center[3])^2 ≤ r²
     end
 end
 
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, circle::CosmoCircle)
     _check_mask_dims(mask, pos, 2)
     Base.require_one_based_indexing(pos)
-    r² = circle.radius^2
-    if all(==(0), circle.center)
+    r² = _in_postype(pos, circle.radius)^2
+    center = _in_postype(pos, circle.center)
+    if all(==(0), center)
         @inbounds @views @. mask = pos[1, :]^2 + pos[2, :]^2 ≤ r²
     else
-        @inbounds @views @. mask = (pos[1, :] - circle.center[1])^2 + (pos[2, :] - circle.center[2])^2 ≤ r²
+        @inbounds @views @. mask = (pos[1, :] - center[1])^2 + (pos[2, :] - center[2])^2 ≤ r²
     end
 end
 
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, s::CosmoHypersphere{T,N}) where {T,N}
     _check_mask_dims(mask, pos, N)
     Base.require_one_based_indexing(pos)
-    r² = s.radius^2
-    center = s.center
+    r² = _in_postype(pos, s.radius)^2
+    center = _in_postype(pos, s.center)
     if all(==(0), center)
         @inbounds for i in eachindex(mask)
             s = (pos[1, i] - center[1])^2
@@ -1074,14 +1093,16 @@ function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, c::CosmoCylind
     pos1 = @view pos[1, :]
     pos2 = @view pos[2, :]
     pos3 = @view pos[3, :]
-    p1 = c.startpos
-    p2 = c.endpos
+    p1 = _in_postype(pos, c.startpos)
+    p2 = _in_postype(pos, c.endpos)
     Δ = p2 .- p1
     norm2Δ = Δ[1]^2 + Δ[2]^2 + Δ[3]^2
-    r² = c.radius^2
+    r² = _in_postype(pos, c.radius)^2
+    # the products of positions have units of area for unitful positions, like norm2Δ
+    zero² = zero(norm2Δ)
     @inbounds @. mask =
-        ((pos1 - p1[1]) * Δ[1] + (pos2 - p1[2]) * Δ[2] + (pos3 - p1[3]) * Δ[3] ≥ 0) &
-        ((pos1 - p2[1]) * Δ[1] + (pos2 - p2[2]) * Δ[2] + (pos3 - p2[3]) * Δ[3] ≤ 0) & (
+        ((pos1 - p1[1]) * Δ[1] + (pos2 - p1[2]) * Δ[2] + (pos3 - p1[3]) * Δ[3] ≥ zero²) &
+        ((pos1 - p2[1]) * Δ[1] + (pos2 - p2[2]) * Δ[2] + (pos3 - p2[3]) * Δ[3] ≤ zero²) & (
             (
                 ((pos2 - p1[2]) * Δ[3] - (pos3 - p1[3]) * Δ[2])^2 +
                 ((pos3 - p1[3]) * Δ[1] - (pos1 - p1[1]) * Δ[3])^2 +
@@ -1158,11 +1179,12 @@ geometry_enclosing_center(c::CosmoStandingCylinder) = c.center
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, c::CosmoStandingCylinder)
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
-    r² = c.radius^2
-    halfheight = 1 // 2 * c.height
+    r² = _in_postype(pos, c.radius)^2
+    halfheight = 1 // 2 * _in_postype(pos, c.height)
+    center = _in_postype(pos, c.center)
     @inbounds @views @. mask =
-        ((pos[1, :] - c.center[1])^2 + (pos[2, :] - c.center[2])^2 ≤ r²) &
-        (c.center[3] - halfheight ≤ pos[3, :] ≤ c.center[3] + halfheight)
+        ((pos[1, :] - center[1])^2 + (pos[2, :] - center[2])^2 ≤ r²) &
+        (center[3] - halfheight ≤ pos[3, :] ≤ center[3] + halfheight)
 end
 
 function translate(c::C, Δx::AbstractVector{<:Number}) where {C<:CosmoStandingCylinder}
