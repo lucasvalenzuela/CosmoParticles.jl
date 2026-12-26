@@ -100,6 +100,32 @@ function _ratio_in_postype(pos::AbstractMatrix{<:Number}, q::Real)
     return _is_float_type(P) ? convert(typeof(oneunit(P) / oneunit(P)), q) : q
 end
 
+# Positions of a type with less precision that are read as Float64, without copying them.
+struct Float64Positions{T,P<:AbstractMatrix} <: AbstractMatrix{T}
+    pos::P
+end
+Float64Positions(pos) = Float64Positions{typeof(_to_float64(zero(eltype(pos)))),typeof(pos)}(pos)
+
+Base.size(p::Float64Positions) = size(p.pos)
+Base.@propagate_inbounds Base.getindex(p::Float64Positions, i::Int, j::Int) = _to_float64(p.pos[i, j])
+
+# The values of the geometry are still rounded to the type of the original positions.
+_in_postype(p::Float64Positions, x) = _to_float64.(_in_postype(p.pos, x))
+_ratio_in_postype(p::Float64Positions, q::Real) = _to_float64(_ratio_in_postype(p.pos, q))
+
+_to_float64(x) = x * 1.0
+
+# Returns whether the `n`th powers of the `lengths` of a geometry can be represented in the type of the positions. If
+# not, `Float64Positions` have to be used, since infinite squares would be equal for the positions and the geometry.
+function _has_valid_powers(pos, n, lengths...)
+    P = nonmissingtype(eltype(pos))
+    _is_float_type(P) || return true
+    F = typeof(ustrip(oneunit(P)))
+    F <: Union{Float16,Float32} || return true
+    # the factor leaves room for the sums of several products
+    return all(l -> floatmin(F) ≤ abs(ustrip(l))^n ≤ floatmax(F) / 64, lengths)
+end
+
 # whether `P` is a concrete floating-point type, also with units
 _is_float_type(P::Type) = isconcretetype(P) && P <: Number && typeof(float(oneunit(P))) === P
 
@@ -966,6 +992,7 @@ geometry_enclosing_center(s::CosmoHypersphere) = s.center
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, s::CosmoSphere)
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
+    _has_valid_powers(pos, 2, _in_postype(pos, s.radius)) || return mask_in!(mask, Float64Positions(pos), s)
     r² = _in_postype(pos, s.radius)^2
     center = _in_postype(pos, s.center)
     if all(==(0), center)
@@ -979,6 +1006,8 @@ end
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, circle::CosmoCircle)
     _check_mask_dims(mask, pos, 2)
     Base.require_one_based_indexing(pos)
+    _has_valid_powers(pos, 2, _in_postype(pos, circle.radius)) ||
+        return mask_in!(mask, Float64Positions(pos), circle)
     r² = _in_postype(pos, circle.radius)^2
     center = _in_postype(pos, circle.center)
     if all(==(0), center)
@@ -991,6 +1020,7 @@ end
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, s::CosmoHypersphere{T,N}) where {T,N}
     _check_mask_dims(mask, pos, N)
     Base.require_one_based_indexing(pos)
+    _has_valid_powers(pos, 2, _in_postype(pos, s.radius)) || return mask_in!(mask, Float64Positions(pos), s)
     r² = _in_postype(pos, s.radius)^2
     center = _in_postype(pos, s.center)
     if all(==(0), center)
@@ -1096,6 +1126,9 @@ function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, c::CosmoCylind
     p1 = _in_postype(pos, c.startpos)
     p2 = _in_postype(pos, c.endpos)
     Δ = p2 .- p1
+    # the squares of the cross products are fourth powers of lengths
+    _has_valid_powers(pos, 4, _in_postype(pos, c.radius), maximum(abs, Δ)) ||
+        return mask_in!(mask, Float64Positions(pos), c)
     norm2Δ = Δ[1]^2 + Δ[2]^2 + Δ[3]^2
     r² = _in_postype(pos, c.radius)^2
     # the products of positions have units of area for unitful positions, like norm2Δ
@@ -1179,6 +1212,7 @@ geometry_enclosing_center(c::CosmoStandingCylinder) = c.center
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, c::CosmoStandingCylinder)
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
+    _has_valid_powers(pos, 2, _in_postype(pos, c.radius)) || return mask_in!(mask, Float64Positions(pos), c)
     r² = _in_postype(pos, c.radius)^2
     halfheight = 1 // 2 * _in_postype(pos, c.height)
     center = _in_postype(pos, c.center)

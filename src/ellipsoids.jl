@@ -235,6 +235,7 @@ geometry_enclosing_center(::CosmoEllipse{T}) where {T} = zero(SVector{2,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoEllipse{T}) where {T}
     _check_mask_dims(mask, pos, 2)
     Base.require_one_based_indexing(pos)
+    _has_valid_powers(pos, 2, _in_postype(pos, e.a)) || return mask_in!(mask, Float64Positions(pos), e)
     r² = _in_postype(pos, e.a)^2
     q = _ratio_in_postype(pos, e.q)
     if q == 1
@@ -366,6 +367,7 @@ geometry_enclosing_center(::CosmoEllipsoid{T}) where {T} = zero(SVector{3,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoEllipsoid{T}) where {T}
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
+    _has_valid_powers(pos, 2, _in_postype(pos, e.a)) || return mask_in!(mask, Float64Positions(pos), e)
     r² = _in_postype(pos, e.a)^2
     q, s = _ratio_in_postype(pos, e.q), _ratio_in_postype(pos, e.s)
     if q == 1 && s == 1
@@ -488,6 +490,9 @@ geometry_enclosing_center(::CosmoHomoeoid2D{T}) where {T} = zero(SVector{2,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoHomoeoid2D{T}) where {T}
     _check_mask_dims(mask, pos, 2)
     Base.require_one_based_indexing(pos)
+    # an inner radius of zero is exact in any type
+    radii = _in_postype(pos, iszero(e.a1) ? e.a2 : e.a1), _in_postype(pos, e.a2)
+    _has_valid_powers(pos, 2, radii...) || return mask_in!(mask, Float64Positions(pos), e)
     r1² = _in_postype(pos, e.a1)^2
     r2² = _in_postype(pos, e.a2)^2
     q = _ratio_in_postype(pos, e.q)
@@ -624,6 +629,9 @@ geometry_enclosing_center(::CosmoHomoeoid{T}) where {T} = zero(SVector{3,T})
 function mask_in!(mask::BitVector, pos::AbstractMatrix{<:Number}, e::CosmoHomoeoid{T}) where {T}
     _check_mask_dims(mask, pos, 3)
     Base.require_one_based_indexing(pos)
+    # an inner radius of zero is exact in any type
+    radii = _in_postype(pos, iszero(e.a1) ? e.a2 : e.a1), _in_postype(pos, e.a2)
+    _has_valid_powers(pos, 2, radii...) || return mask_in!(mask, Float64Positions(pos), e)
     r1² = _in_postype(pos, e.a1)^2
     r2² = _in_postype(pos, e.a2)^2
     q, s = _ratio_in_postype(pos, e.q), _ratio_in_postype(pos, e.s)
