@@ -2617,6 +2617,50 @@ Random.seed!(42)
             @test CosmoParticles.mask_in([1 2; 0 0; 0 0], CosmoSphere([0.5, 0.0, 0.0], 0.5)) == [true, false]
         end
 
+        @testset "Squares outside of the range of Float32" begin
+            pos3 = 2 .* rand(Float32, 3, 1000) .- 1
+            c = [0.1, 0.2, 0.3]
+            # geometries scaled by `s` for positions with `N` dimensions
+            geometries(::Val{2}, s) = [
+                CosmoCircle(0.5s),
+                CosmoCircle(c[1:2] .* s, 0.5s),
+                CosmoEllipse(0.7s; q=0.5),
+                CosmoEllipse(0.7s; q=1),
+                CosmoHomoeoid2D(0.3s, 0.7s; q=0.5),
+                CosmoHomoeoid2D(0s, 0.7s; q=1),
+            ]
+            geometries(::Val{3}, s) = [
+                CosmoSphere(0.5s),
+                CosmoSphere(c .* s, 0.5s),
+                CosmoEllipsoid(0.7s; q=0.5, s=0.4),
+                CosmoEllipsoid(0.7s; q=1, s=1),
+                CosmoHomoeoid(0.3s, 0.7s; q=0.5, s=0.4),
+                CosmoHomoeoid(0s, 0.7s; q=1, s=1),
+                CosmoCylinder(-c .* s, 2 .* c .* s, 0.5s),
+                CosmoStandingCylinder(c .* s, 1.0s, 0.5s),
+                rotate(CosmoSphere(c .* s, 0.5s), [0 -1 0; 1 0 0; 0 0 1]),
+            ]
+            geometries(::Val{4}, s) =
+                [CosmoHypersphere(zeros(4) .* s, 0.8s), CosmoHypersphere(fill(0.1, 4) .* s, 0.8s)]
+
+            # powers of two do not change the rounding of the positions
+            for N in 2:4, s in (2.0^-100, 2.0^-70, 2.0^-35, 2.0^35, 2.0^70, 2.0^100), u in (1, u"cm")
+                pos = N == 4 ? vcat(pos3, pos3[1:1, end:-1:1]) : pos3[1:N, :]
+                scaled = Float32.(pos .* s) .* u
+                for (geo, geo_scaled) in zip(geometries(Val(N), 1.0), geometries(Val(N), s * u))
+                    mask = CP.mask_in(pos, geo)
+                    @test 0 < count(mask) < 1000
+                    @test CP.mask_in(scaled, geo_scaled) == mask
+                end
+            end
+
+            # the radius is rounded to the type of the positions, which are exactly on the edge
+            for s in (1.0, 1e21, 1e-21), geo in (CosmoSphere(0.1s), CosmoEllipsoid(0.1s; q=0.5, s=0.4))
+                @test CP.mask_in(Float32[0.1s; 0; 0;;], geo) == [true]
+            end
+            @test @inferred(CP.mask_in(pos3 .* 1.0f21, CosmoSphere(1.0f21))) isa BitVector
+        end
+
         @testset "Offset arrays" begin
             geos = [
                 CosmoCuboid([0.5, 0.5, 0.5], 1, 1, 1),
